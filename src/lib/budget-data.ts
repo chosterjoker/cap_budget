@@ -142,7 +142,12 @@ export async function getDashboardStats(semesterId: string) {
       where: { semesterId },
       _sum: { amount: true },
     }),
-    prisma.check.findMany({ where: { semesterId } }),
+    // Bank-side rows only: Venmo-paid checks draw on the Venmo pool (see
+    // getVenmoSummary), so counting them here too would subtract them twice and
+    // leave them "outstanding" forever, since the bank never clears them.
+    prisma.check.findMany({
+      where: { semesterId, paymentMethod: { not: "VENMO" } },
+    }),
     prisma.reimbursement.findMany({
       where: { semesterId, status: { not: "PAID" } },
       include: { officer: true },

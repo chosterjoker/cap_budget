@@ -33,6 +33,13 @@ export async function createCheck(data: {
 }) {
   await requireTreasurer();
 
+  if (!Number.isFinite(data.amount) || data.amount <= 0) {
+    throw new Error("Enter an amount greater than zero.");
+  }
+  if (!data.date || Number.isNaN(new Date(data.date).getTime())) {
+    throw new Error("Enter a valid date.");
+  }
+
   const isSettlement = Boolean(data.reimbursementIds?.length);
 
   // Every spend must be tagged to a budget category so it lands in the grid and
@@ -66,10 +73,21 @@ export async function createCheck(data: {
     });
 
     if (isSettlement) {
-      await tx.reimbursement.updateMany({
-        where: { id: { in: data.reimbursementIds! } },
+      // Same guard as `createChecks`: only still-unpaid rows of this semester
+      // may be settled. A double-click or a stale list would otherwise re-point
+      // already-paid rows to this new check and orphan the first one.
+      const settled = await tx.reimbursement.updateMany({
+        where: {
+          id: { in: data.reimbursementIds! },
+          semesterId: data.semesterId,
+          checkId: null,
+          status: { not: "PAID" },
+        },
         data: { checkId: created.id, status: "PAID" },
       });
+      if (settled.count !== data.reimbursementIds!.length) {
+        throw new StaleReimbursementError(1);
+      }
       // Carryover checks track cash only — they were a previous semester's spend,
       // so they never create an Expense against this semester's budget grid.
     } else if (data.categoryId && !data.isCarryover) {

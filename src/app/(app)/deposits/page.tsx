@@ -28,7 +28,12 @@ export default async function DepositsPage() {
     }),
     getBudgetGridData(semester.id),
     prisma.check.aggregate({
-      where: { semesterId: semester.id, cleared: true },
+      // Venmo payments come out of the Venmo pool, not the bank account.
+      where: {
+        semesterId: semester.id,
+        cleared: true,
+        paymentMethod: { not: "VENMO" },
+      },
       _sum: { amount: true },
     }),
     prisma.semester.findUnique({

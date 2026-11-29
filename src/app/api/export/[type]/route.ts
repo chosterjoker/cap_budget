@@ -9,8 +9,19 @@ import { MEMBERSHIP_LABELS, duesOwedFor } from "@/lib/membership";
 export const dynamic = "force-dynamic";
 
 function csvEscape(value: string | number) {
-  const s = String(value);
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+  let s: string;
+  if (typeof value === "number") {
+    // Money is stored as Float; round so sums don't export as 61.800000000000004.
+    s = Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+  } else {
+    s = value;
+    // Text fields are user-entered and land in Google Sheets / Excel, which run
+    // anything starting with = + - @ as a formula (e.g. an IMPORTXML that leaks
+    // the sheet). A leading apostrophe makes the cell plain text.
+    // Plain numbers already formatted as text (e.g. "-12.5") are left alone.
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  }
+  if (/[",\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
@@ -223,7 +234,7 @@ export async function GET(
 
   return new NextResponse(csv, {
     headers: {
-      "Content-Type": "text/csv",
+      "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "no-store, max-age=0",
     },
