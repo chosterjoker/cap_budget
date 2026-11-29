@@ -44,7 +44,8 @@ export async function createSemester(data: {
         weeks: true,
         // Checks still outstanding (uncleared) at transition time can still be
         // drawn from the bank, so they carry forward into the new semester.
-        checks: { where: { cleared: false } },
+        // Venmo payments never hit the bank, so they never "clear" — skip them.
+        checks: { where: { cleared: false, paymentMethod: { not: "VENMO" } } },
       },
     });
 

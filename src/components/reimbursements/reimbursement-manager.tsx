@@ -166,6 +166,7 @@ export function ReimbursementManager({
   ocrEnabled: boolean;
 }) {
   const router = useRouter();
+  const bundlingRef = useRef(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Reimbursement | null>(null);
 
@@ -442,6 +443,8 @@ export function ReimbursementManager({
   }
 
   async function bundleToCheck(payee: string) {
+    // A double-click would otherwise fire two createCheck calls for the same rows.
+    if (bundlingRef.current) return;
     const pending = reimbursements.filter(
       (r) => payeeOf(r) === payee && r.status === "APPROVED"
     );
@@ -449,7 +452,9 @@ export function ReimbursementManager({
       toast.error("No approved reimbursements for this member");
       return;
     }
-    const total = pending.reduce((s, r) => s + r.amount, 0);
+    const total =
+      Math.round(pending.reduce((s, r) => s + r.amount, 0) * 100) / 100;
+    bundlingRef.current = true;
     try {
       await createCheck({
         semesterId,
@@ -464,7 +469,9 @@ export function ReimbursementManager({
       toast.success("Check created and reimbursements marked paid");
       router.refresh();
     } catch {
-      toast.error("Failed to create check");
+      toast.error("Failed to create check — refresh and try again");
+    } finally {
+      bundlingRef.current = false;
     }
   }
 
@@ -1353,7 +1360,11 @@ function EditReimbursementForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(STATUS_LABEL).map(([value, label]) => (
+              {Object.entries(STATUS_LABEL)
+                // "Paid" means settled by a check — it's recorded by writing the
+                // check, not picked here (the server rejects it).
+                .filter(([value]) => value !== "PAID" || defaults.status === "PAID")
+                .map(([value, label]) => (
                 <SelectItem key={value} value={value}>
                   {label}
                 </SelectItem>

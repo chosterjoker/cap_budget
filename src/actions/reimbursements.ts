@@ -50,6 +50,12 @@ export async function createReimbursement(formData: FormData) {
   if (!categoryId) {
     throw new Error("Select a budget category for this reimbursement.");
   }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("Enter an amount greater than zero.");
+  }
+  if (!date || Number.isNaN(new Date(date).getTime())) {
+    throw new Error("Enter a valid date.");
+  }
   const receipt = formData.get("receipt") as File | null;
   // The client may have already scanned the receipt (interactive pre-fill);
   // reuse that to avoid a second OCR call and the hosted-URL round trip.
@@ -116,18 +122,54 @@ export async function updateReimbursement(
   if (item.status === "FRONTED" && !isTreasurer) {
     throw new Error("The treasurer already paid this — ask them to change it.");
   }
+  // Same once a check has settled it: editing the amount or category would make
+  // the row disagree with the check that paid it. Mirrors `bulkScope`.
+  if (!isTreasurer && (item.status === "PAID" || item.checkId)) {
+    throw new Error("This was already paid by check — ask the treasurer to change it.");
+  }
+  // PAID means "settled by a check", which only `createCheck(s)` can record.
+  // Setting it by hand would leave a PAID row no check owns.
+  // (Rows hand-marked PAID before this rule existed can still be re-saved.)
+  if (data.status === "PAID" && !item.checkId && item.status !== "PAID") {
+    throw new Error("Mark a reimbursement paid by writing its check on the Checks page.");
+  }
+  // Moving a check-settled row back to unpaid would leave the check still
+  // listing it; un-settle by deleting the check instead.
+  if (item.checkId && data.status && data.status !== "PAID") {
+    throw new Error("Delete the check that paid this to un-settle it.");
+  }
 
   // Don't let an edit strip the required category off an existing reimbursement.
   if (data.categoryId !== undefined && !data.categoryId) {
     throw new Error("Select a budget category for this reimbursement.");
   }
+  if (
+    data.amount !== undefined &&
+    (!Number.isFinite(data.amount) || data.amount <= 0)
+  ) {
+    throw new Error("Enter an amount greater than zero.");
+  }
+  if (data.date !== undefined && Number.isNaN(new Date(data.date).getTime())) {
+    throw new Error("Enter a valid date.");
+  }
 
+  // Server actions are public endpoints and the `data` type isn't enforced at
+  // runtime, so copy only the editable fields — never `...data`, which would
+  // let a caller set checkId, officerId, frontedById, etc.
   await prisma.reimbursement.update({
     where: { id },
     data: {
-      ...data,
+      name: data.name,
+      memberName: data.memberName,
+      amount: data.amount,
+      categoryId: data.categoryId,
+      eventId: data.eventId,
+      tags: data.tags,
+      notes: data.notes,
       date: data.date ? new Date(data.date) : undefined,
-      ...(data.status ? frontedFieldsFor(data.status, item, session.user.id) : {}),
+      ...(isTreasurer && data.status
+        ? { status: data.status, ...frontedFieldsFor(data.status, item, session.user.id) }
+        : {}),
     },
   });
   revalidatePath("/reimbursements");
@@ -185,6 +227,7 @@ export async function frontReimbursements(
   revalidatePath("/reimbursements");
   revalidatePath("/checks");
   revalidatePath("/");
+  revalidatePath("/budget");
   return { ok: true, count };
 }
 
@@ -202,8 +245,12 @@ export async function deleteReimbursement(id: string) {
   if (item.status === "FRONTED" && session.user.role !== "TREASURER") {
     throw new Error("The treasurer already paid this — ask them to remove it.");
   }
+  if (item.checkId) throw new Error("Cannot delete a reimbursement a check paid");
   await prisma.reimbursement.delete({ where: { id } });
   revalidatePath("/reimbursements");
+  revalidatePath("/checks");
+  revalidatePath("/budget");
+  revalidatePath("/");
 }
 
 export type BulkResult =
@@ -255,7 +302,10 @@ export async function bulkUpdateReimbursements(
     return { ok: false, error: "Pick a budget category." };
   }
   const { count } = await prisma.reimbursement.updateMany({
-    where,
+    // A bulk status change skips rows the treasurer already fronted: resetting
+    // them would silently erase the record of money already sent. Undo a
+    // fronted payment one row at a time from its edit form instead.
+    where: data.status ? { ...where, status: { in: ["PENDING", "APPROVED"] } } : where,
     data: {
       ...(data.categoryId ? { categoryId: data.categoryId } : {}),
       ...(data.eventId !== undefined ? { eventId: data.eventId } : {}),

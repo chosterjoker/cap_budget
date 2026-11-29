@@ -9,6 +9,11 @@ const hasGoogle =
   Boolean(process.env.AUTH_GOOGLE_ID) &&
   Boolean(process.env.AUTH_GOOGLE_SECRET);
 
+// The passwordless "Dev Login" lets anyone sign in as any email (including the
+// initial treasurer), so it must never be live in production. If a deploy loses
+// its Google env vars, sign-in fails closed instead of opening up.
+const allowDevLogin = !hasGoogle && process.env.NODE_ENV !== "production";
+
 // Comma-separated allowlist of sign-in email domains, e.g.
 // "princeton.edu,gmail.com". Empty/unset means no domain restriction.
 const allowedEmailDomains =
@@ -45,7 +50,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               : {}),
           }),
         ]
-      : [
+      : allowDevLogin
+        ? [
           Credentials({
             name: "Dev Login",
             credentials: {
@@ -78,7 +84,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               };
             },
           }),
-        ]),
+        ]
+        : []),
   ],
   session: hasGoogle ? { strategy: "database" } : { strategy: "jwt" },
   pages: {
