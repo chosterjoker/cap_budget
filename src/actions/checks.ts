@@ -259,6 +259,9 @@ export type NewCheckInput = {
   memo?: string;
   // Set when this check pays out reimbursements instead of being a new spend.
   reimbursementIds?: string[];
+  // Set when the check is being entered off the bank's history, which already
+  // shows it paid: it's saved as cleared, dated the day the bank posted it.
+  clearedDate?: string;
 };
 
 /**
@@ -295,6 +298,9 @@ export async function createChecks(
     if (!it.date || Number.isNaN(new Date(it.date).getTime())) {
       return fail("invalid or missing date.");
     }
+    if (it.clearedDate && Number.isNaN(new Date(it.clearedDate).getTime())) {
+      return fail("invalid cleared date.");
+    }
     for (const id of it.reimbursementIds ?? []) {
       if (claimed.has(id)) return fail("pays a reimbursement another check already covers.");
       claimed.add(id);
@@ -316,7 +322,8 @@ export async function createChecks(
             categoryId: isSettlement ? null : it.categoryId,
             eventId: isSettlement ? null : it.eventId || null,
             paymentMethod: it.paymentMethod,
-            cleared: false,
+            cleared: Boolean(it.clearedDate),
+            clearedDate: it.clearedDate ? new Date(it.clearedDate) : null,
             isCarryover: false,
             memo: it.memo,
           },
@@ -366,6 +373,7 @@ export async function createChecks(
   revalidatePath("/checks");
   revalidatePath("/venmo");
   revalidatePath("/reimbursements");
+  revalidatePath("/deposits");
   revalidatePath("/budget");
   revalidatePath("/");
   return { ok: true };

@@ -18,6 +18,7 @@ import {
   type BulkResult,
 } from "@/actions/reimbursements";
 import { CameraCapture } from "@/components/common/camera-capture";
+import { ReceiptViewer } from "@/components/reimbursements/receipt-viewer";
 import { LoggedAt } from "@/components/common/logged-at";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { PaymentMethod, ReimbursementStatus } from "@prisma/client";
@@ -49,7 +50,6 @@ import {
 } from "@/components/ui/select";
 import { EventSelectContent, type EventOption } from "@/components/common/event-select-content";
 import { toast } from "sonner";
-import Image from "next/image";
 import {
   ArrowDown,
   ArrowUp,
@@ -820,13 +820,16 @@ export function ReimbursementManager({
                     )}
                   </TableCell>
                   <TableCell>
-                    {r.receiptUrl ? (
-                      <div className="relative h-12 w-12 overflow-hidden rounded border">
-                        <Image src={r.receiptUrl} alt="Receipt" fill className="object-cover" />
-                      </div>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    )}
+                    <ReceiptViewer
+                      reimbursementId={r.id}
+                      name={r.name}
+                      amount={r.amount}
+                      receiptUrl={r.receiptUrl}
+                      canChange={
+                        isTreasurer ||
+                        (r.officer.id === currentUserId && (open || !r.receiptUrl))
+                      }
+                    />
                   </TableCell>
                   <TableCell>
                     <div>

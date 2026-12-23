@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   LayoutDashboard,
   Table2,
   FileText,
@@ -41,6 +42,7 @@ const navItems = [
   { href: "/venmo", label: "Venmo", icon: Smartphone },
   { href: "/members", label: "Membership", icon: Users },
   { href: "/settings", label: "Settings", icon: Settings, treasurerOnly: true },
+  { href: "/guide", label: "Guide", icon: BookOpen },
 ];
 
 function NavLinks({
