@@ -281,7 +281,14 @@ export function CheckManager({
               Clear filters
             </Button>
           )}
-          {isTreasurer && <ImportClearedDialog semesterId={semesterId} />}
+          {isTreasurer && (
+            <ImportClearedDialog
+              semesterId={semesterId}
+              categories={categories}
+              events={events}
+              reimbursements={reimbursements}
+            />
+          )}
           {isTreasurer && ocrEnabled && (
             <ScanChecksDialog
               semesterId={semesterId}

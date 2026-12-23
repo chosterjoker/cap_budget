@@ -77,7 +77,12 @@ type Draft = {
   categoryId: string;
   eventId: string;
   paymentMethod: PaymentMethod;
+  // Only on checks entered off the bank's history: the day the bank paid it.
+  clearedDate?: string;
 };
+
+/** A check the bank paid that the register has no entry for. */
+export type BankPostedCheck = { checkNumber: string; amount: number; postDate: string };
 
 type Phase = "pick" | "scanning" | "review";
 
@@ -103,6 +108,30 @@ function toDraft(p: ParsedCheck, suggested: string[] | null): Draft {
     categoryId: "",
     eventId: "",
     paymentMethod: "CHECK",
+  };
+}
+
+/**
+ * The bank's file knows a check's number, amount and the day it was paid — not
+ * who it was to or what for, so those are left for the treasurer. The written
+ * date isn't known either; the post date stands in for it.
+ */
+function bankDraft(c: BankPostedCheck): Draft {
+  return {
+    kind: "payment",
+    reimbursementIds: [],
+    autoMatched: false,
+    needsReview: false,
+    checkNumber: c.checkNumber,
+    recipientName: "",
+    amount: c.amount.toFixed(2),
+    date: c.postDate.slice(0, 10),
+    memo: "",
+    description: `Check #${c.checkNumber}`,
+    categoryId: "",
+    eventId: "",
+    paymentMethod: "CHECK",
+    clearedDate: c.postDate,
   };
 }
 
@@ -140,16 +169,24 @@ export function ScanChecksDialog({
   categories,
   events,
   reimbursements,
+  bankChecks,
+  onClose,
 }: {
   semesterId: string;
   categories: Category[];
   events: EventOption[];
   reimbursements: OpenReimbursement[];
+  // Skips the photo: opens straight onto a review stack of these checks from
+  // the bank's history, with no trigger button. Mount it to open it, and
+  // unmount it in `onClose`.
+  bankChecks?: BankPostedCheck[];
+  onClose?: () => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [phase, setPhase] = useState<Phase>("pick");
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const fromBank = Boolean(bankChecks?.length);
+  const [open, setOpen] = useState(fromBank);
+  const [phase, setPhase] = useState<Phase>(fromBank ? "review" : "pick");
+  const [drafts, setDrafts] = useState<Draft[]>(() => (bankChecks ?? []).map(bankDraft));
   const [current, setCurrent] = useState(0);
   const [batchCategory, setBatchCategory] = useState("");
   const [batchEvent, setBatchEvent] = useState("");
@@ -273,10 +310,16 @@ export function ScanChecksDialog({
     );
   }
 
+  function close() {
+    setOpen(false);
+    onClose?.();
+  }
+
   function removeCurrent() {
     const next = drafts.filter((_, i) => i !== current);
     if (next.length === 0) {
       reset();
+      if (fromBank) close();
       return;
     }
     setDrafts(next);
@@ -302,6 +345,7 @@ export function ScanChecksDialog({
             paymentMethod: d.paymentMethod,
             memo: d.memo.trim() || undefined,
             reimbursementIds: settles ? selectedIds(d, openById) : undefined,
+            clearedDate: d.clearedDate,
           };
         })
       );
@@ -321,7 +365,7 @@ export function ScanChecksDialog({
           (paid ? ` · ${paid} reimbursement${paid > 1 ? "s" : ""} marked paid` : "")
       );
       reset();
-      setOpen(false);
+      close();
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save checks");
@@ -367,19 +411,24 @@ export function ScanChecksDialog({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) reset();
+        if (!o) {
+          reset();
+          onClose?.();
+        }
       }}
     >
-      <DialogTrigger
-        render={
-          <Button size="sm" variant="outline">
-            <ScanLine className="h-4 w-4" /> Scan checks
-          </Button>
-        }
-      />
+      {!fromBank && (
+        <DialogTrigger
+          render={
+            <Button size="sm" variant="outline">
+              <ScanLine className="h-4 w-4" /> Scan checks
+            </Button>
+          }
+        />
+      )}
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Scan checks</DialogTitle>
+          <DialogTitle>{fromBank ? "Add checks from the bank" : "Scan checks"}</DialogTitle>
         </DialogHeader>
 
         {/* Step 1: pick a photo */}
@@ -430,6 +479,14 @@ export function ScanChecksDialog({
         {/* Step 3: review stack */}
         {phase === "review" && draft && (
           <div className="space-y-4">
+            {fromBank && (
+              <p className="text-sm text-muted-foreground">
+                The bank&apos;s file only has each check&apos;s number, amount and the day
+                it was paid — fill in who it was to and what it was for. The date is the
+                day it posted; change it if you know when it was written. Each is saved
+                as already cleared.
+              </p>
+            )}
             {anyPayments && (
             <div className="rounded-lg border bg-muted/30 p-3">
               <div className={events.length > 0 ? "grid grid-cols-2 items-end gap-4" : undefined}>

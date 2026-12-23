@@ -15,14 +15,33 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Landmark, Loader2, CircleCheck, TriangleAlert } from "lucide-react";
+import { Landmark, Loader2, CircleCheck, TriangleAlert, Plus } from "lucide-react";
+import {
+  ScanChecksDialog,
+  type BankPostedCheck,
+} from "@/components/checks/scan-checks-dialog";
+import type { EventOption } from "@/components/common/event-select-content";
+import type { OpenReimbursement } from "@/lib/reimbursement-match";
 
 type Summary = Extract<ClearedImportResult, { ok: true }>;
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
-export function ImportClearedDialog({ semesterId }: { semesterId: string }) {
+export function ImportClearedDialog({
+  semesterId,
+  categories,
+  events,
+  reimbursements,
+}: {
+  semesterId: string;
+  categories: { id: string; name: string }[];
+  events: EventOption[];
+  reimbursements: OpenReimbursement[];
+}) {
   const router = useRouter();
+  // Posted checks missing from the register that the treasurer chose to add;
+  // while set, the review stack is open in place of this dialog.
+  const [toAdd, setToAdd] = useState<BankPostedCheck[] | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +77,17 @@ export function ImportClearedDialog({ semesterId }: { semesterId: string }) {
   }
 
   return (
+    <>
+    {toAdd && (
+      <ScanChecksDialog
+        semesterId={semesterId}
+        categories={categories}
+        events={events}
+        reimbursements={reimbursements}
+        bankChecks={toAdd}
+        onClose={() => setToAdd(null)}
+      />
+    )}
     <Dialog
       open={open}
       onOpenChange={(o) => {
@@ -108,14 +138,28 @@ export function ImportClearedDialog({ semesterId }: { semesterId: string }) {
               setOpen(false);
               reset();
             }}
+            onAdd={(checks) => {
+              setOpen(false);
+              reset();
+              setToAdd(checks);
+            }}
           />
         )}
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 
-function ImportSummary({ summary, onDone }: { summary: Summary; onDone: () => void }) {
+function ImportSummary({
+  summary,
+  onDone,
+  onAdd,
+}: {
+  summary: Summary;
+  onDone: () => void;
+  onAdd: (checks: BankPostedCheck[]) => void;
+}) {
   const { marked, alreadyCleared, review, unrecorded } = summary;
   const markedTotal = marked.reduce((s, c) => s + c.amount, 0);
 
@@ -202,11 +246,22 @@ function ImportSummary({ summary, onDone }: { summary: Summary; onDone: () => vo
       )}
 
       {unrecorded.length > 0 && (
-        <details className="rounded-lg border text-sm">
-          <summary className="cursor-pointer px-3 py-2 text-muted-foreground">
-            {unrecorded.length} {plural(unrecorded.length, "check")} posted this semester{" "}
-            {plural(unrecorded.length, "isn't", "aren't")} in the register
-          </summary>
+        <div className="rounded-lg border text-sm">
+          <div className="flex items-center justify-between gap-3 px-3 py-2">
+            <p className="min-w-0">
+              {unrecorded.length} {plural(unrecorded.length, "check")} posted this semester{" "}
+              {plural(unrecorded.length, "isn't", "aren't")} in the register
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => onAdd(unrecorded)}
+            >
+              <Plus className="h-4 w-4" /> Add {plural(unrecorded.length, "it", "them")}
+            </Button>
+          </div>
           <ul className="max-h-40 divide-y overflow-y-auto border-t">
             {unrecorded.map((c, i) => (
               <li key={i} className="flex items-center gap-3 px-3 py-1.5">
@@ -220,7 +275,7 @@ function ImportSummary({ summary, onDone }: { summary: Summary; onDone: () => vo
               </li>
             ))}
           </ul>
-        </details>
+        </div>
       )}
 
       <Button type="button" className="w-full" onClick={onDone}>
