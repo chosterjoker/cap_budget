@@ -33,7 +33,8 @@ const CHECK_READS = 3; // independent reads of the photo, voted on per check
 
 const PROMPT = `You are a receipt parser. Read the receipt image and return ONLY a JSON object with these keys:
 - "amount": the final grand total actually paid, as a number with no currency symbol (include tax and tip).
-- "date": the purchase date as an ISO string "YYYY-MM-DD".
+- "dateText": the purchase, order or delivery date copied exactly as printed, e.g. "Oct 1 5:58PM" or "11/13/26", or null. Many app screenshots show no date at all: then it is null. A clock time alone is not a date. Ignore return-by, expiry and policy dates, and the clock in a computer's menu bar.
+- "month", "day", "year": the numbers in "dateText", or null. Numeric dates are month/day/year, or day/month/year when the first number is over 12: "21/09/26" is day 21, month 9, year 2026. "year" is null unless it is printed.
 - "vendor": the store or merchant name.
 - "description": a short human summary (max ~6 words) of what was bought, e.g. "Pizza and drinks" or "Cleaning supplies".
 Omit any key you cannot confidently determine. Return only the JSON object, nothing else.`;
@@ -122,11 +123,36 @@ async function requestParse(imageUrl: string): Promise<ParsedReceipt | null> {
   // Printed receipts read fine on the cheaper model.
   const parsed = await callVision(imageUrl, PROMPT, { model: "gpt-4o-mini", maxTokens: 300 });
   if (!parsed) return null;
-  return normalize(parsed as ParsedReceipt);
+  return normalize(parsed);
+}
+
+/**
+ * The purchase date as `YYYY-MM-DD`, or undefined when the receipt shows none.
+ * The model only copies what is printed; asked for a full date, it invents the
+ * year (or the whole date) on receipts without one. Receipts are submitted
+ * within a year of the purchase, so month and day alone settle the year.
+ */
+export function receiptDate(
+  parsed: { dateText?: unknown; month?: unknown; day?: unknown; year?: unknown },
+  now = new Date()
+): string | undefined {
+  if (typeof parsed.dateText !== "string" || !/\d/.test(parsed.dateText)) return;
+  const month = Number(parsed.month);
+  const day = Number(parsed.day);
+  if (!Number.isInteger(month) || !Number.isInteger(day)) return;
+
+  // A day of slack: the server's clock can be behind or ahead of the buyer's.
+  const latest = now.getTime() + 86_400_000;
+  for (const year of [now.getUTCFullYear() + 1, now.getUTCFullYear(), now.getUTCFullYear() - 1]) {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    // Rejects impossible dates such as month 13 or Feb 30, which roll over.
+    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) continue;
+    if (date.getTime() <= latest) return date.toISOString().slice(0, 10);
+  }
 }
 
 /** Coerce model output into clean types; drop fields that didn't parse. */
-function normalize(parsed: ParsedReceipt): ParsedReceipt {
+function normalize(parsed: Record<string, unknown>): ParsedReceipt {
   const out: ParsedReceipt = {};
   if (parsed.amount != null) {
     const n =
@@ -135,9 +161,8 @@ function normalize(parsed: ParsedReceipt): ParsedReceipt {
         : parseFloat(String(parsed.amount).replace(/[^0-9.]/g, ""));
     if (Number.isFinite(n) && n > 0) out.amount = n;
   }
-  if (typeof parsed.date === "string" && /\d{4}-\d{2}-\d{2}/.test(parsed.date)) {
-    out.date = parsed.date.slice(0, 10);
-  }
+  const date = receiptDate(parsed);
+  if (date) out.date = date;
   if (typeof parsed.vendor === "string" && parsed.vendor.trim()) {
     out.vendor = parsed.vendor.trim();
   }
