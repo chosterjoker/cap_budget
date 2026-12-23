@@ -177,6 +177,43 @@ export async function updateReimbursement(
   revalidatePath("/");
 }
 
+/**
+ * Add a forgotten receipt, or swap a bad photo. The treasurer can always do
+ * it. The submitter can add a missing one at any time, but can't replace one
+ * once it's been paid: by then it's the record of what was approved.
+ *
+ * Returns a result instead of throwing so the message survives production.
+ */
+export async function setReceipt(
+  id: string,
+  formData: FormData
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const session = await requireSession();
+  const item = await prisma.reimbursement.findUnique({ where: { id } });
+  if (!item) return { ok: false, error: "Reimbursement not found." };
+  const isTreasurer = session.user.role === "TREASURER";
+  if (!isTreasurer && item.officerId !== session.user.id) {
+    return { ok: false, error: "Only the person who submitted this can change its receipt." };
+  }
+  const isOpen = item.status === "PENDING" || item.status === "APPROVED";
+  if (!isTreasurer && item.receiptUrl && !isOpen) {
+    return { ok: false, error: "This was already paid. Ask the treasurer to change its receipt." };
+  }
+  const receipt = formData.get("receipt");
+  if (!(receipt instanceof File) || receipt.size === 0 || !receipt.type.startsWith("image/")) {
+    return { ok: false, error: "Choose an image of the receipt." };
+  }
+
+  const receiptUrl = await uploadReceipt(receipt);
+  await prisma.reimbursement.update({
+    where: { id },
+    // What was read off the old photo no longer describes this one.
+    data: { receiptUrl, parsedData: null },
+  });
+  revalidatePath("/reimbursements");
+  return { ok: true };
+}
+
 // Keeps the fronted-by fields in step with a hand-set status. Choosing
 // "Paid by treasurer" stamps the current treasurer if nobody was recorded;
 // moving back to PENDING/APPROVED means nobody has paid the member yet, so the

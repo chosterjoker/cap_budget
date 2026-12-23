@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatCurrency, formatPercent, todayInput } from "@/lib/format";
-import { createExpense } from "@/actions/expenses";
+import { formatCurrency, formatPercent } from "@/lib/format";
+import { createExpense, type ExpenseInput } from "@/actions/expenses";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,15 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ExpenseForm } from "@/components/budget/expense-form";
 import { Meter } from "@/components/common/meter";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -84,19 +76,9 @@ export function BudgetGrid({
     weekId?: string;
   } | null>(null);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  async function handleSave(data: ExpenseInput) {
     try {
-      await createExpense({
-        semesterId,
-        categoryId: fd.get("categoryId") as string,
-        weekId: (fd.get("weekId") as string) || undefined,
-        amount: parseFloat(fd.get("amount") as string),
-        description: fd.get("description") as string,
-        date: fd.get("date") as string,
-        paymentMethod: fd.get("paymentMethod") as PaymentMethod,
-      });
+      await createExpense({ semesterId, ...data });
       toast.success("Expense added");
       setOpen(false);
       router.refresh();
@@ -160,98 +142,13 @@ export function BudgetGrid({
               <DialogHeader>
                 <DialogTitle>Add expense</DialogTitle>
               </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Category</Label>
-                  <Select
-                    name="categoryId"
-                    defaultValue={selected?.categoryId}
-                    items={Object.fromEntries(
-                      rows.map((r) => [r.category.id, r.category.name])
-                    )}
-                    required
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {rows.map((r) => (
-                        <SelectItem key={r.category.id} value={r.category.id}>
-                          {r.category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Week</Label>
-                  <Select
-                    name="weekId"
-                    defaultValue={selected?.weekId}
-                    items={Object.fromEntries(
-                      weeks.map((w) => [
-                        w.id,
-                        `W${w.weekNumber}${w.label ? ` — ${w.label}` : ""}`,
-                      ])
-                    )}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Auto from date" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {weeks.map((w) => (
-                        <SelectItem key={w.id} value={w.id}>
-                          W{w.weekNumber}
-                          {w.label ? ` — ${w.label}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Amount</Label>
-                    <Input name="amount" type="number" step="0.01" required />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Date</Label>
-                    <Input
-                      name="date"
-                      type="date"
-                      defaultValue={todayInput()}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Description</Label>
-                  <Input name="description" required />
-                </div>
-                <div className="space-y-2">
-                  <Label>Payment method</Label>
-                  <Select
-                    name="paymentMethod"
-                    defaultValue="CHECK"
-                    items={Object.fromEntries(
-                      paymentMethods.map((p) => [p.value, p.label])
-                    )}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {paymentMethods.map((p) => (
-                        <SelectItem key={p.value} value={p.value}>
-                          {p.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button type="submit" className="w-full">
-                  Save
-                </Button>
-              </form>
+              <ExpenseForm
+                categories={rows.map((r) => r.category)}
+                weeks={weeks}
+                paymentMethods={paymentMethods}
+                defaults={selected ?? undefined}
+                onSave={handleSave}
+              />
             </DialogContent>
           </Dialog>
       </div>

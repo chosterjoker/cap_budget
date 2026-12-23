@@ -1,7 +1,10 @@
 import { CalendarPlus, Download } from "lucide-react";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { getActiveSemester } from "@/lib/semester";
 import { getBudgetGridData } from "@/lib/budget-data";
 import { BudgetGrid } from "@/components/budget/budget-grid";
+import { ExpenseList } from "@/components/budget/expense-list";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,7 +32,16 @@ export default async function BudgetPage() {
     );
   }
 
-  const grid = await getBudgetGridData(semester.id);
+  const [session, grid, expenses] = await Promise.all([
+    auth(),
+    getBudgetGridData(semester.id),
+    // Expenses mirrored from checks are managed on the Checks page.
+    prisma.expense.findMany({
+      where: { semesterId: semester.id, checkId: null },
+      orderBy: { date: "desc" },
+      include: { category: { select: { name: true } } },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -56,6 +68,13 @@ export default async function BudgetPage() {
         totalRemaining={grid.totalRemaining}
         percentRemaining={grid.percentRemaining}
         paymentMethods={PAYMENT_METHODS}
+      />
+      <ExpenseList
+        expenses={expenses}
+        categories={grid.categories}
+        weeks={grid.weeks}
+        paymentMethods={PAYMENT_METHODS}
+        isTreasurer={session?.user.role === "TREASURER"}
       />
     </div>
   );

@@ -165,9 +165,9 @@ function everyoneSections(ocrEnabled: boolean): Section[] {
           />
           <Note>
             You can edit or delete your own reimbursement from its{" "}
-            <B>⋯</B> menu until it&apos;s been fronted or paid. A receipt photo
-            can&apos;t be added afterwards, so if you forgot it, delete the
-            reimbursement and submit it again.
+            <B>⋯</B> menu until it&apos;s been fronted or paid. If you forgot the
+            receipt, click <B>Add</B> in the Receipt column. Click a receipt to
+            see it full size or replace it.
           </Note>
         </>
       ),
@@ -204,9 +204,9 @@ function everyoneSections(ocrEnabled: boolean): Section[] {
           </Steps>
           <Note tone="warning">
             Don&apos;t add an expense for something that&apos;s already a
-            reimbursement or a check, or it will count twice. Look it over
-            before saving, too: expenses added this way can&apos;t be edited or
-            deleted on the site.
+            reimbursement or a check, or it will count twice. If you make
+            a mistake, the treasurer can edit or delete it under{" "}
+            <B>Added expenses</B> below the grid.
           </Note>
         </>
       ),
@@ -317,7 +317,7 @@ function treasurerSections(ocrEnabled: boolean): Section[] {
       body: (
         <>
           <p>
-            To approve, tick the rows, then choose <B>Status</B> →{" "}
+            Click a receipt to check it at full size. To approve, tick the rows, then choose <B>Status</B> →{" "}
             <B>Mark approved</B>. The same bar changes the category or event of
             several rows at once. Then pay one of these ways:
           </p>
@@ -610,7 +610,7 @@ function treasurerSections(ocrEnabled: boolean): Section[] {
           items={[
             [
               "A purchase counts twice",
-              "It was probably entered as both an expense and a check or reimbursement. If the check or reimbursement is the extra one, delete it. A hand-added expense can't be removed on the site.",
+              "It was probably entered as both an expense and a check or reimbursement. Delete the expense under Added expenses on the Budget page.",
             ],
             [
               "The weeks don't add up to Spent",
