@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 
 export async function createVenmoIncome(data: {
@@ -13,6 +14,7 @@ export async function createVenmoIncome(data: {
   weekId?: string;
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
   await prisma.venmoIncome.create({
     data: {
       semesterId: data.semesterId,
@@ -38,6 +40,9 @@ export async function updateVenmoIncome(
   }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.venmoIncome.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.venmoIncome.update({
     where: { id },
     data: { ...data, date: data.date ? new Date(data.date) : undefined },
@@ -48,6 +53,9 @@ export async function updateVenmoIncome(
 
 export async function deleteVenmoIncome(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.venmoIncome.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.venmoIncome.delete({ where: { id } });
   revalidatePath("/venmo");
   revalidatePath("/");

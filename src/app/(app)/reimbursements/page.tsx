@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { ReimbursementManager } from "@/components/reimbursements/reimbursement-manager";
 import { weeksDateRange } from "@/lib/weeks";
@@ -12,7 +12,7 @@ import { CalendarPlus, Download } from "lucide-react";
 
 export default async function ReimbursementsPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester || !session?.user) {
     return (
       <EmptyState
@@ -79,7 +79,8 @@ export default async function ReimbursementsPage() {
         events={events}
         currentUserId={session.user.id}
         currentUserName={session.user.name ?? session.user.email}
-        isTreasurer={session.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session.user.role === "TREASURER"}
+        readOnly={!semester.isActive}
         semesterDates={weeksDateRange(semester.weeks)}
         ocrEnabled={isOcrEnabled()}
       />

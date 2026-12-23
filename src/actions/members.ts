@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 import { parseMembershipCsv } from "@/lib/csv";
 import type { MembershipStatus } from "@prisma/client";
@@ -22,6 +23,7 @@ export async function importMembershipCsv(formData: FormData) {
   if (!semesterId || !file || file.size === 0) {
     throw new Error("Semester and CSV file required");
   }
+  await assertActiveSemester(semesterId);
 
   const rows = parseMembershipCsv(await file.text());
   if (!rows.length) {
@@ -85,6 +87,7 @@ export async function createMember(data: {
   notes?: string;
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
   const email = data.email?.trim().toLowerCase() || null;
   if (email) {
     const clash = await prisma.member.findUnique({
@@ -118,6 +121,9 @@ export async function updateMember(
   }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.member.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   const email =
     data.email === undefined ? undefined : data.email?.trim().toLowerCase() || null;
 
@@ -141,6 +147,9 @@ export async function updateMember(
 
 export async function deleteMember(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.member.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.member.delete({ where: { id } });
   revalidatePath("/members");
 }
@@ -158,7 +167,7 @@ export async function setMemberStatuses(
   await requireTreasurer();
   if (!ids.length) return { count: 0 };
   const result = await prisma.member.updateMany({
-    where: { id: { in: ids } },
+    where: { id: { in: ids }, semester: { isActive: true } },
     data: { status, ...(amountPaid === undefined ? {} : { amountPaid }) },
   });
   revalidatePath("/members");
@@ -168,6 +177,7 @@ export async function setMemberStatuses(
 /** The per-semester dues rate every "owed" figure on the page is derived from. */
 export async function setDuesAmount(semesterId: string, duesAmount: number) {
   await requireTreasurer();
+  await assertActiveSemester(semesterId);
   await prisma.semester.update({
     where: { id: semesterId },
     data: { duesAmount },

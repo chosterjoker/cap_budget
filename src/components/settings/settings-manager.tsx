@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createSemester, updateUserRole, addCategory, updateCategory, deleteCategory, updateWeekLabel, updateSemesterBudget, updateOpeningBalances, deleteSemester } from "@/actions/semester";
+import { activateSemester, createSemester, updateUserRole, addCategory, updateCategory, deleteCategory, updateWeekLabel, updateSemesterBudget, updateOpeningBalances, deleteSemester } from "@/actions/semester";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +75,10 @@ function percentToDollars(percent: number, totalBudget: number) {
   return Math.round(percent * totalBudget) / 100;
 }
 
+function unpaidLabel(count: number) {
+  return `${count} unpaid ${count === 1 ? "reimbursement" : "reimbursements"}`;
+}
+
 function dollarsToPercentInput(amount: number, totalBudget: number) {
   if (totalBudget <= 0) return "0";
   return String(Math.round((amount / totalBudget) * 10000) / 100);
@@ -107,7 +111,7 @@ export function SettingsManager({
   weeks,
   users,
 }: {
-  semesters: Semester[];
+  semesters: (Semester & { unpaidReimbursements: number })[];
   activeSemester: Semester | null;
   categories: Category[];
   weeks: Week[];
@@ -139,6 +143,24 @@ export function SettingsManager({
     }
   }
 
+  async function handleActivateSemester(id: string, name: string) {
+    if (
+      !confirm(
+        `Make "${name}" the active semester for everyone? New checks, expenses ` +
+          `and reimbursements will go into it until you switch back.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await activateSemester(id);
+      toast.success(`${name} is now active`);
+      router.refresh();
+    } catch {
+      toast.error("Failed to switch semesters");
+    }
+  }
+
   async function handleDeleteSemester(id: string, name: string) {
     if (
       !confirm(
@@ -158,6 +180,9 @@ export function SettingsManager({
       );
     }
   }
+
+  const unpaidNow =
+    semesters.find((s) => s.isActive)?.unpaidReimbursements ?? 0;
 
   const allocatedTotal = categories.reduce((s, c) => s + c.allocatedAmount, 0);
 
@@ -188,15 +213,33 @@ export function SettingsManager({
               <li key={s.id} className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">
                   {s.name} {s.isActive && "(active)"}
+                  {s.unpaidReimbursements > 0 && (
+                    <span className="text-warning-fg">
+                      {" · "}
+                      {unpaidLabel(s.unpaidReimbursements)}
+                    </span>
+                  )}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-destructive hover:text-destructive"
-                  onClick={() => handleDeleteSemester(s.id, s.name)}
-                >
-                  Delete
-                </Button>
+                <div className="flex shrink-0 gap-1">
+                  {!s.isActive && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      onClick={() => handleActivateSemester(s.id, s.name)}
+                    >
+                      Make active
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-destructive hover:text-destructive"
+                    onClick={() => handleDeleteSemester(s.id, s.name)}
+                  >
+                    Delete
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -275,6 +318,13 @@ export function SettingsManager({
               Enter the total budget set by leadership. Category allocations must
               add up to it and cannot exceed it.
             </p>
+            {activeSemester && unpaidNow > 0 && (
+              <p className="rounded-lg bg-warning-muted px-3 py-2 text-xs text-warning-fg sm:col-span-2">
+                {activeSemester.name} still has {unpaidLabel(unpaidNow)}.
+                Unpaid reimbursements don&apos;t carry over, so pay them before
+                starting a new semester.
+              </p>
+            )}
             <Button type="submit" className="sm:col-span-2">
               Create & activate semester
             </Button>

@@ -12,7 +12,7 @@ export default async function SettingsPage() {
   }
 
   const activeSemester = await getActiveSemester();
-  const [semesters, categories, weeks, users] = await Promise.all([
+  const [semesters, categories, weeks, users, unpaid] = await Promise.all([
     prisma.semester.findMany({ orderBy: { startDate: "desc" } }),
     activeSemester
       ? prisma.budgetCategory.findMany({
@@ -27,6 +27,11 @@ export default async function SettingsPage() {
         })
       : Promise.resolve([]),
     prisma.user.findMany({ orderBy: { email: "asc" } }),
+    prisma.reimbursement.groupBy({
+      by: ["semesterId"],
+      where: { status: { not: "PAID" } },
+      _count: { _all: true },
+    }),
   ]);
 
   return (
@@ -36,7 +41,11 @@ export default async function SettingsPage() {
         description="Semesters, categories, weeks, and user roles"
       />
       <SettingsManager
-        semesters={semesters}
+        semesters={semesters.map((s) => ({
+          ...s,
+          unpaidReimbursements:
+            unpaid.find((u) => u.semesterId === s.id)?._count._all ?? 0,
+        }))}
         activeSemester={activeSemester}
         categories={categories}
         weeks={weeks}

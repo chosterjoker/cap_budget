@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { MemberManager } from "@/components/members/member-manager";
 import { PageHeader } from "@/components/common/page-header";
@@ -10,7 +10,7 @@ import { CalendarPlus, Download } from "lucide-react";
 
 export default async function MembersPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester) {
     return (
       <EmptyState
@@ -54,7 +54,7 @@ export default async function MembersPage() {
           notes: m.notes,
         }))}
         duesAmount={semester.duesAmount}
-        isTreasurer={session?.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
       />
     </div>
   );

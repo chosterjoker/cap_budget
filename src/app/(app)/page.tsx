@@ -8,7 +8,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { getDashboardStats } from "@/lib/budget-data";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { BudgetHealth } from "@/components/dashboard/budget-health";
@@ -59,7 +59,7 @@ function currentWeekNumber(weeks: { weekNumber: number; startDate: Date }[]) {
 
 export default async function DashboardPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
 
   if (!semester) {
     return (
@@ -124,7 +124,10 @@ export default async function DashboardPage() {
       tone: "warning",
     });
   }
-  if (stats.unclearedChecks > 0) {
+  // The rest moved on with the club's cash when a newer semester started, so
+  // on an old one there is nothing left to act on.
+  const isActive = semester.isActive;
+  if (isActive && stats.unclearedChecks > 0) {
     attention.push({
       icon: FileText,
       title: `${stats.unclearedChecks} outstanding ${stats.unclearedChecks === 1 ? "check" : "checks"}`,
@@ -134,7 +137,7 @@ export default async function DashboardPage() {
       tone: "warning",
     });
   }
-  if (stats.undeposited > 0.005) {
+  if (isActive && stats.undeposited > 0.005) {
     attention.push({
       icon: Wallet,
       title: "Undeposited cash in hand",
@@ -144,7 +147,7 @@ export default async function DashboardPage() {
       tone: "warning",
     });
   }
-  if (stats.reconciliations.length === 0) {
+  if (isActive && stats.reconciliations.length === 0) {
     attention.push({
       icon: Landmark,
       title: "Never reconciled",
@@ -222,7 +225,7 @@ export default async function DashboardPage() {
           semesterId={semester.id}
           expectedBankBalance={stats.expectedBankBalance}
           reconciliations={stats.reconciliations}
-          isTreasurer={session?.user.role === "TREASURER"}
+          isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
         />
       </div>
     </div>

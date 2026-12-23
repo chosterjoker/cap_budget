@@ -103,6 +103,11 @@ function everyoneSections(ocrEnabled: boolean): Section[] {
             under a category, and can also be tagged to an <B>event</B> so you
             can see what that event cost.
           </p>
+          <p>
+            Once the club has more than one semester, pick an older one at the
+            top of the menu to look through its records. It&apos;s read-only and
+            only changes what you see, not what anyone else sees.
+          </p>
           <p>There are two kinds of account:</p>
           <Terms
             items={[
@@ -570,7 +575,8 @@ function treasurerSections(ocrEnabled: boolean): Section[] {
             <li>
               Bring the old semester up to date first, especially cleared
               checks. Checks that haven&apos;t cleared are carried into the new
-              semester. They count against its cash, not its budget.
+              semester. They count against its cash, not its budget. Unpaid
+              reimbursements are not carried over, so pay those first.
             </li>
             <li>
               In Settings, fill in <B>Start new semester</B>: the name, total
@@ -587,10 +593,18 @@ function treasurerSections(ocrEnabled: boolean): Section[] {
             </li>
           </Steps>
           <Note tone="warning">
-            Creating a semester switches everyone to it immediately, and the
-            site has no way to switch back. The old semester&apos;s records are
-            kept, but deleting a semester erases all of its data for good.
+            Creating a semester switches everyone to it immediately. The old
+            semester&apos;s records are kept, but deleting a semester erases all
+            of its data for good.
           </Note>
+          <H>Go back to an old semester</H>
+          <p>
+            To look something up, pick the semester in the menu (see The
+            basics). To change something in it, click <B>Make active</B> next to
+            it in Settings. That moves everyone, so switch back when
+            you&apos;re done. Checks already carried into the newer semester are
+            separate copies: mark them cleared there, not in the old one.
+          </p>
           <H>People</H>
           <p>
             Ask the new person to sign in once. They&apos;ll then appear under{" "}

@@ -1,8 +1,10 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireTreasurer } from "@/lib/auth";
+import { VIEWED_SEMESTER_COOKIE, assertActiveSemester } from "@/lib/semester";
+import { requireSession, requireTreasurer } from "@/lib/auth";
 import { generateWeeks } from "@/lib/weeks";
 import { formatCurrency } from "@/lib/format";
 
@@ -13,6 +15,50 @@ async function allocatedTotal(semesterId: string) {
     _sum: { allocatedAmount: true },
   });
   return agg._sum.allocatedAmount ?? 0;
+}
+
+/**
+ * Choose which semester this browser shows. Only the caller's own view
+ * changes; the active semester is still the one everybody records into.
+ */
+export async function viewSemester(semesterId: string) {
+  await requireSession();
+  const semester = await prisma.semester.findUnique({
+    where: { id: semesterId },
+    select: { isActive: true },
+  });
+  if (!semester) throw new Error("Semester not found");
+
+  const jar = await cookies();
+  if (semester.isActive) {
+    // No cookie means "whichever is active", so the next rollover is followed.
+    jar.delete(VIEWED_SEMESTER_COOKIE);
+  } else {
+    // No expiry: closing the browser returns to the active semester.
+    jar.set(VIEWED_SEMESTER_COOKIE, semesterId, { httpOnly: true, sameSite: "lax" });
+  }
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Make another semester the active one for everybody, e.g. to settle something
+ * left unpaid in it. Nothing is copied between the two.
+ */
+export async function activateSemester(semesterId: string) {
+  await requireTreasurer();
+  await prisma.$transaction(async (tx) => {
+    await tx.semester.updateMany({
+      where: { isActive: true, id: { not: semesterId } },
+      data: { isActive: false },
+    });
+    // Throws if it was deleted meanwhile, which undoes the line above.
+    await tx.semester.update({
+      where: { id: semesterId },
+      data: { isActive: true },
+    });
+  });
+  (await cookies()).delete(VIEWED_SEMESTER_COOKIE);
+  revalidatePath("/", "layout");
 }
 
 export async function createSemester(data: {
@@ -31,14 +77,10 @@ export async function createSemester(data: {
   // A partial failure could otherwise leave *no* active semester, breaking the
   // app for every user until fixed by hand.
   const semester = await prisma.$transaction(async (tx) => {
-    await tx.semester.updateMany({
-      where: { isActive: true },
-      data: { isActive: false },
-    });
-
+    // Carry on from the active semester. It isn't always the newest one: a
+    // treasurer can make an older semester active again.
     const previous = await tx.semester.findFirst({
-      where: { isActive: false },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
       include: {
         categories: true,
         weeks: true,
@@ -47,6 +89,11 @@ export async function createSemester(data: {
         // Venmo payments never hit the bank, so they never "clear" — skip them.
         checks: { where: { cleared: false, paymentMethod: { not: "VENMO" } } },
       },
+    });
+
+    await tx.semester.updateMany({
+      where: { isActive: true },
+      data: { isActive: false },
     });
 
     const created = await tx.semester.create({
@@ -113,9 +160,9 @@ export async function createSemester(data: {
     return created;
   });
 
-  revalidatePath("/");
-  revalidatePath("/budget");
-  revalidatePath("/settings");
+  // Whoever creates it should land in it, not in an old one they had open.
+  (await cookies()).delete(VIEWED_SEMESTER_COOKIE);
+  revalidatePath("/", "layout");
   return semester;
 }
 
@@ -125,6 +172,7 @@ export async function updateSemesterBudget(
   totalBudget: number
 ) {
   await requireTreasurer();
+  await assertActiveSemester(semesterId);
   if (!Number.isFinite(totalBudget) || totalBudget < 0) {
     throw new Error("Budget must be a non-negative number");
   }
@@ -151,6 +199,7 @@ export async function updateOpeningBalances(
   data: { openingBankBalance: number; openingUndeposited: number }
 ) {
   await requireTreasurer();
+  await assertActiveSemester(semesterId);
   if (
     !Number.isFinite(data.openingBankBalance) ||
     !Number.isFinite(data.openingUndeposited)
@@ -206,6 +255,9 @@ export async function deleteSemester(semesterId: string) {
 
 export async function updateWeekLabel(weekId: string, label: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.week.findUnique({ where: { id: weekId }, select: { semesterId: true } })
+  );
   await prisma.week.update({
     where: { id: weekId },
     data: { label: label || null },
@@ -219,6 +271,7 @@ export async function addCategory(
   allocatedAmount: number
 ) {
   await requireTreasurer();
+  await assertActiveSemester(semesterId);
   const semester = await prisma.semester.findUnique({
     where: { id: semesterId },
     select: { totalBudget: true },
@@ -254,6 +307,9 @@ export async function updateCategory(
   data: { name?: string; allocatedAmount?: number }
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.budgetCategory.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   const existing = await prisma.budgetCategory.findUnique({
     where: { id },
     select: { semesterId: true, allocatedAmount: true },
@@ -285,6 +341,9 @@ export async function updateCategory(
 
 export async function deleteCategory(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.budgetCategory.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   const cat = await prisma.budgetCategory.findUnique({
     where: { id },
     include: { _count: { select: { expenses: true, reimbursements: true, checks: true } } },
@@ -304,6 +363,7 @@ export async function deleteCategory(id: string) {
 
 export async function addWeek(semesterId: string, startDate: string, label?: string) {
   await requireTreasurer();
+  await assertActiveSemester(semesterId);
   const maxWeek = await prisma.week.aggregate({
     where: { semesterId },
     _max: { weekNumber: true },

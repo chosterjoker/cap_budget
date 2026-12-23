@@ -1,7 +1,7 @@
 import { CalendarPlus, Download } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { getBudgetGridData } from "@/lib/budget-data";
 import { BudgetGrid } from "@/components/budget/budget-grid";
 import { ExpenseList } from "@/components/budget/expense-list";
@@ -20,7 +20,7 @@ const PAYMENT_METHODS = [
 ];
 
 export default async function BudgetPage() {
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester) {
     return (
       <EmptyState
@@ -60,6 +60,7 @@ export default async function BudgetPage() {
       />
       <BudgetGrid
         semesterId={semester.id}
+        readOnly={!semester.isActive}
         weeks={grid.weeks}
         rows={grid.rows}
         weekTotals={grid.weekTotals}
@@ -71,10 +72,11 @@ export default async function BudgetPage() {
       />
       <ExpenseList
         expenses={expenses}
+        readOnly={!semester.isActive}
         categories={grid.categories}
         weeks={grid.weeks}
         paymentMethods={PAYMENT_METHODS}
-        isTreasurer={session?.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
       />
     </div>
   );

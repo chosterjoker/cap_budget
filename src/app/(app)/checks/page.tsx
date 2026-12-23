@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { CheckManager } from "@/components/checks/check-manager";
 import { isOcrEnabled } from "@/lib/ocr";
@@ -14,7 +14,7 @@ export const maxDuration = 60;
 
 export default async function ChecksPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester) {
     return (
       <EmptyState
@@ -78,7 +78,7 @@ export default async function ChecksPage() {
           amount: r.amount,
           memberName: r.memberName ?? r.officer.name ?? r.officer.email,
         }))}
-        isTreasurer={session?.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
         ocrEnabled={isOcrEnabled()}
       />
     </div>
