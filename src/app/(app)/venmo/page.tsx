@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { getVenmoSummary } from "@/lib/budget-data";
 import { VenmoManager } from "@/components/venmo/venmo-manager";
@@ -9,7 +9,7 @@ import { CalendarPlus } from "lucide-react";
 
 export default async function VenmoPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester) {
     return (
       <EmptyState
@@ -70,7 +70,7 @@ export default async function VenmoPage() {
         payments={payments}
         weeks={weeks}
         summary={summary}
-        isTreasurer={session?.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
       />
     </div>
   );

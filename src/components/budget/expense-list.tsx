@@ -51,8 +51,13 @@ type Expense = {
 export function ExpenseList({
   expenses,
   isTreasurer,
+  readOnly,
   ...options
-}: ExpenseFormOptions & { expenses: Expense[]; isTreasurer: boolean }) {
+}: ExpenseFormOptions & {
+  expenses: Expense[];
+  isTreasurer: boolean;
+  readOnly: boolean;
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState<Expense | null>(null);
   const methodLabels = Object.fromEntries(
@@ -65,7 +70,7 @@ export function ExpenseList({
         <CardTitle>Added expenses</CardTitle>
         <CardDescription>
           Entered with “Add expense”, not from a check or reimbursement
-          {!isTreasurer && ". Ask the treasurer to correct one"}
+          {!isTreasurer && !readOnly && ". Ask the treasurer to correct one"}
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireSession, requireTreasurer } from "@/lib/auth";
 import type { PaymentMethod } from "@prisma/client";
 
@@ -59,6 +60,7 @@ function revalidate() {
 
 export async function createExpense(data: ExpenseInput & { semesterId: string }) {
   await requireSession();
+  await assertActiveSemester(data.semesterId);
   await prisma.expense.create({
     data: {
       semesterId: data.semesterId,
@@ -79,6 +81,7 @@ async function findHandAdded(id: string) {
   });
   if (!expense) throw new Error("Expense not found");
   if (expense.checkId) throw new Error("Change this from its check instead.");
+  await assertActiveSemester(expense.semesterId);
   return expense;
 }
 

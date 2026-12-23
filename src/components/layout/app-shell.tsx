@@ -29,6 +29,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { UserMenu, UserPanel } from "@/components/layout/user-menu";
+import {
+  ReadOnlyBanner,
+  SemesterPicker,
+  type SemesterOption,
+} from "@/components/layout/semester-picker";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import type { Role } from "@prisma/client";
 
@@ -96,12 +101,16 @@ function NavLinks({
 export function AppShell({
   children,
   user,
-  semesterName,
+  semesters,
+  viewed,
 }: {
   children: React.ReactNode;
   user: { name?: string | null; email: string; role: Role };
-  semesterName?: string;
+  semesters: SemesterOption[];
+  /** The semester the pages are showing; not always the active one. */
+  viewed: SemesterOption | null;
 }) {
+  const semesterName = viewed?.name;
   const pathname = usePathname();
   // Controlled so tapping a link closes the drawer — otherwise the new page
   // renders behind an open sheet.
@@ -132,6 +141,9 @@ export function AppShell({
             </p>
           </div>
         </div>
+        {viewed && (
+          <SemesterPicker semesters={semesters} viewed={viewed} className="mb-5" />
+        )}
         <p className="eyebrow mb-1.5 px-2.5">Treasury</p>
         <div className="flex-1 overflow-y-auto">
           <NavLinks pathname={pathname} role={user.role} />
@@ -178,6 +190,14 @@ export function AppShell({
                 </div>
               </SheetHeader>
               <div className="flex-1 overflow-y-auto p-3">
+                {viewed && (
+                  <SemesterPicker
+                    semesters={semesters}
+                    viewed={viewed}
+                    onPick={() => setMenuOpen(false)}
+                    className="mb-3"
+                  />
+                )}
                 <NavLinks
                   pathname={pathname}
                   role={user.role}
@@ -213,7 +233,12 @@ export function AppShell({
         {/* One container for every page, so widths and gutters never drift
             between routes. Wide tables scroll inside their own wrapper. */}
         <main className="flex-1 overflow-auto px-4 py-6 md:px-10 md:py-10">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+          {/* Keyed so filters, selections and open forms from one semester
+              don't carry over to another. */}
+          <div key={viewed?.id} className="mx-auto w-full max-w-7xl">
+            {viewed && <ReadOnlyBanner semesters={semesters} viewed={viewed} />}
+            {children}
+          </div>
         </main>
       </div>
     </div>

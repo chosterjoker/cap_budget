@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import {
+  INACTIVE_SEMESTER,
+  assertActiveSemester,
+  isActiveSemester,
+} from "@/lib/semester";
 import { requireSession, requireTreasurer } from "@/lib/auth";
 import { uploadReceipt } from "@/lib/upload";
 import {
@@ -31,6 +36,7 @@ export async function scanReceipt(
 export async function createReimbursement(formData: FormData) {
   const session = await requireSession();
   const semesterId = formData.get("semesterId") as string;
+  await assertActiveSemester(semesterId);
   const name = formData.get("name") as string;
   // Who the money is for. Defaults to the submitting officer, but can name a
   // non-officer member the officer is submitting on behalf of.
@@ -114,6 +120,7 @@ export async function updateReimbursement(
   const session = await requireSession();
   const item = await prisma.reimbursement.findUnique({ where: { id } });
   if (!item) throw new Error("Not found");
+  await assertActiveSemester(item.semesterId);
   const isOwner = item.officerId === session.user.id;
   const isTreasurer = session.user.role === "TREASURER";
   if (!isOwner && !isTreasurer) throw new Error("Forbidden");
@@ -191,6 +198,9 @@ export async function setReceipt(
   const session = await requireSession();
   const item = await prisma.reimbursement.findUnique({ where: { id } });
   if (!item) return { ok: false, error: "Reimbursement not found." };
+  if (!(await isActiveSemester(item.semesterId))) {
+    return { ok: false, error: INACTIVE_SEMESTER };
+  }
   const isTreasurer = session.user.role === "TREASURER";
   if (!isTreasurer && item.officerId !== session.user.id) {
     return { ok: false, error: "Only the person who submitted this can change its receipt." };
@@ -212,6 +222,16 @@ export async function setReceipt(
   });
   revalidatePath("/reimbursements");
   return { ok: true };
+}
+
+// Batch changes only ever reach the active semester. The empty string matches
+// no row, where `undefined` would drop the filter and match every semester.
+async function activeSemesterId() {
+  const active = await prisma.semester.findFirst({
+    where: { isActive: true },
+    select: { id: true },
+  });
+  return active?.id ?? "";
 }
 
 // Keeps the fronted-by fields in step with a hand-set status. Choosing
@@ -248,6 +268,7 @@ export async function frontReimbursements(
   const { count } = await prisma.reimbursement.updateMany({
     where: {
       id: { in: ids },
+      semesterId: await activeSemesterId(),
       checkId: null,
       status: { in: ["PENDING", "APPROVED"] },
     },
@@ -272,6 +293,7 @@ export async function deleteReimbursement(id: string) {
   const session = await requireSession();
   const item = await prisma.reimbursement.findUnique({ where: { id } });
   if (!item) return;
+  await assertActiveSemester(item.semesterId);
   if (
     session.user.role !== "TREASURER" &&
     item.officerId !== session.user.id
@@ -305,6 +327,7 @@ async function bulkScope(ids: string[]) {
     isTreasurer,
     where: {
       id: { in: ids },
+      semesterId: await activeSemesterId(),
       checkId: null,
       status: isTreasurer
         ? { not: "PAID" as const }

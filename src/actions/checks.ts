@@ -2,6 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import {
+  INACTIVE_SEMESTER,
+  assertActiveSemester,
+  isActiveSemester,
+} from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 import { parseChecksFromBuffer, type ParsedCheck } from "@/lib/ocr";
 import { parseBankHistoryCsv } from "@/lib/csv";
@@ -32,6 +37,7 @@ export async function createCheck(data: {
   reimbursementIds?: string[];
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
 
   if (!Number.isFinite(data.amount) || data.amount <= 0) {
     throw new Error("Enter an amount greater than zero.");
@@ -133,6 +139,9 @@ export async function updateCheck(
   }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.check.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   const existing = await prisma.check.findUnique({
     where: { id },
     include: { expenses: true, reimbursements: { select: { id: true } } },
@@ -208,6 +217,9 @@ export async function updateCheck(
 
 export async function deleteCheck(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.check.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.$transaction([
     // Remove the auto-created expense so "spent" drops back down.
     prisma.expense.deleteMany({ where: { checkId: id } }),
@@ -281,6 +293,9 @@ export async function createChecks(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireTreasurer();
   if (!items.length) return { ok: false, error: "No checks to save." };
+  if (!(await isActiveSemester(semesterId))) {
+    return { ok: false, error: INACTIVE_SEMESTER };
+  }
 
   const claimed = new Set<string>();
   for (const [i, it] of items.entries()) {
@@ -424,6 +439,9 @@ export async function importClearedChecks(
   const file = formData.get("file") as File | null;
   if (!semesterId || !file || file.size === 0) {
     return { ok: false, error: "Choose the bank's CSV export first." };
+  }
+  if (!(await isActiveSemester(semesterId))) {
+    return { ok: false, error: INACTIVE_SEMESTER };
   }
 
   const bankRows = parseBankHistoryCsv(await file.text());

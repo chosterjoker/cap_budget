@@ -50,6 +50,7 @@ type Row = {
 
 export function BudgetGrid({
   semesterId,
+  readOnly,
   weeks,
   rows,
   weekTotals,
@@ -60,6 +61,7 @@ export function BudgetGrid({
   paymentMethods,
 }: {
   semesterId: string;
+  readOnly: boolean;
   weeks: Week[];
   rows: Row[];
   weekTotals: number[];
@@ -130,7 +132,8 @@ export function BudgetGrid({
             }
           />
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
+        {!readOnly && (
+          <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger
               render={
                 <Button onClick={() => setSelected(null)} size="sm">
@@ -151,6 +154,7 @@ export function BudgetGrid({
               />
             </DialogContent>
           </Dialog>
+        )}
       </div>
 
       <div className="surface overflow-x-auto">
@@ -203,10 +207,12 @@ export function BudgetGrid({
                   <td
                     key={wi}
                     className={cn(
-                      "cursor-pointer px-2 py-2 text-right tabular-nums hover:bg-primary/10",
+                      "px-2 py-2 text-right tabular-nums",
+                      !readOnly && "cursor-pointer hover:bg-primary/10",
                       amt > 0 && "font-semibold"
                     )}
                     onClick={() => {
+                      if (readOnly) return;
                       setSelected({
                         categoryId: row.category.id,
                         weekId: weeks[wi].id,

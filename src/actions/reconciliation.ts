@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 
 export async function createReconciliation(data: {
@@ -11,6 +12,7 @@ export async function createReconciliation(data: {
   notes?: string;
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
   await prisma.bankReconciliation.create({
     data: {
       semesterId: data.semesterId,
@@ -31,6 +33,9 @@ export async function updateReconciliation(
   }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.bankReconciliation.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.bankReconciliation.update({
     where: { id },
     data: {
@@ -43,6 +48,9 @@ export async function updateReconciliation(
 
 export async function deleteReconciliation(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.bankReconciliation.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.bankReconciliation.delete({ where: { id } });
   revalidatePath("/");
 }

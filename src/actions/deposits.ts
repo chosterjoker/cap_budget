@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 
 export async function createDeposit(data: {
@@ -11,6 +12,7 @@ export async function createDeposit(data: {
   notes?: string;
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
   await prisma.deposit.create({
     data: {
       semesterId: data.semesterId,
@@ -28,6 +30,9 @@ export async function updateDeposit(
   data: Partial<{ amount: number; date: string; notes: string | null }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.deposit.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.deposit.update({
     where: { id },
     data: { ...data, date: data.date ? new Date(data.date) : undefined },
@@ -38,6 +43,9 @@ export async function updateDeposit(
 
 export async function deleteDeposit(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.deposit.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.deposit.delete({ where: { id } });
   revalidatePath("/deposits");
   revalidatePath("/");

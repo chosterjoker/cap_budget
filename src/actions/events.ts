@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { assertActiveSemester } from "@/lib/semester";
 import { requireTreasurer } from "@/lib/auth";
 import { parseSocialCalendarCsv } from "@/lib/csv";
 import { findWeekForDate } from "@/lib/weeks";
@@ -13,6 +14,7 @@ export async function importSocialCalendarCsv(formData: FormData) {
   if (!semesterId || !file || file.size === 0) {
     throw new Error("Semester and CSV file required");
   }
+  await assertActiveSemester(semesterId);
 
   const text = await file.text();
   const rows = parseSocialCalendarCsv(text);
@@ -69,6 +71,7 @@ export async function createEvent(data: {
   isInformational?: boolean;
 }) {
   await requireTreasurer();
+  await assertActiveSemester(data.semesterId);
   const date = new Date(data.date);
   const weeks = await prisma.week.findMany({ where: { semesterId: data.semesterId } });
   const weekId = findWeekForDate(date, weeks);
@@ -100,6 +103,9 @@ export async function updateEvent(
   }>
 ) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.event.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   const existing = await prisma.event.findUnique({ where: { id } });
   if (!existing) throw new Error("Not found");
   let weekId = existing.weekId;
@@ -121,6 +127,9 @@ export async function updateEvent(
 
 export async function deleteEvent(id: string) {
   await requireTreasurer();
+  await assertActiveSemester(
+    prisma.event.findUnique({ where: { id: id }, select: { semesterId: true } })
+  );
   await prisma.event.delete({ where: { id } });
   revalidatePath("/calendar");
 }

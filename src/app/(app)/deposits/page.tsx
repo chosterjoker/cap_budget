@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { getActiveSemester } from "@/lib/semester";
+import { getViewedSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { getBudgetGridData } from "@/lib/budget-data";
 import { DepositTracker } from "@/components/deposits/deposit-tracker";
@@ -9,7 +9,7 @@ import { CalendarPlus } from "lucide-react";
 
 export default async function DepositsPage() {
   const session = await auth();
-  const semester = await getActiveSemester();
+  const semester = await getViewedSemester();
   if (!semester) {
     return (
       <EmptyState
@@ -62,7 +62,7 @@ export default async function DepositsPage() {
         totalDeposited={totalDeposited}
         totalSpent={budget.totalSpent}
         actualBankBalance={actualBankBalance}
-        isTreasurer={session?.user.role === "TREASURER"}
+        isTreasurer={semester.isActive && session?.user.role === "TREASURER"}
       />
     </div>
   );

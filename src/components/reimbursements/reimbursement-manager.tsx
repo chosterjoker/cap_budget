@@ -160,6 +160,7 @@ export function ReimbursementManager({
   currentUserId,
   currentUserName,
   isTreasurer,
+  readOnly,
   semesterDates,
   ocrEnabled,
 }: {
@@ -171,6 +172,8 @@ export function ReimbursementManager({
   currentUserId: string;
   currentUserName: string;
   isTreasurer: boolean;
+  /** A past semester: nobody can submit or change anything. */
+  readOnly: boolean;
   semesterDates: DateRange | null;
   ocrEnabled: boolean;
 }) {
@@ -297,9 +300,10 @@ export function ReimbursementManager({
   // already paid out. Everything else can be edited — one row or in a batch.
   const canEdit = useCallback(
     (r: Reimbursement) =>
+      !readOnly &&
       r.status !== "PAID" &&
       (isTreasurer || (r.officer.id === currentUserId && r.status !== "FRONTED")),
-    [isTreasurer, currentUserId]
+    [isTreasurer, currentUserId, readOnly]
   );
   const isOpen = (r: Reimbursement) => r.status === "PENDING" || r.status === "APPROVED";
 
@@ -510,22 +514,24 @@ export function ReimbursementManager({
               Clear filters
             </Button>
           )}
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger render={<Button size="sm">Submit reimbursement</Button>} />
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>New reimbursement</DialogTitle>
-              </DialogHeader>
-              <CreateReimbursementForm
-                onSubmit={handleCreate}
-                categories={categories}
-                events={events}
-                currentUserName={currentUserName}
-                semesterDates={semesterDates}
-                ocrEnabled={ocrEnabled}
-              />
-            </DialogContent>
-          </Dialog>
+          {!readOnly && (
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger render={<Button size="sm">Submit reimbursement</Button>} />
+              <DialogContent className="max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>New reimbursement</DialogTitle>
+                </DialogHeader>
+                <CreateReimbursementForm
+                  onSubmit={handleCreate}
+                  categories={categories}
+                  events={events}
+                  currentUserName={currentUserName}
+                  semesterDates={semesterDates}
+                  ocrEnabled={ocrEnabled}
+                />
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
       </div>
 
@@ -843,8 +849,9 @@ export function ReimbursementManager({
                       amount={r.amount}
                       receiptUrl={r.receiptUrl}
                       canChange={
-                        isTreasurer ||
-                        (r.officer.id === currentUserId && (open || !r.receiptUrl))
+                        !readOnly &&
+                        (isTreasurer ||
+                          (r.officer.id === currentUserId && (open || !r.receiptUrl)))
                       }
                     />
                   </TableCell>
