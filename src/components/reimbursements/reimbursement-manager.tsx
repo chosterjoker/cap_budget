@@ -118,6 +118,13 @@ type FrontMethod = keyof typeof FRONT_METHODS;
 type Officer = { id: string; name: string | null; email: string };
 type Category = { id: string; name: string };
 
+type DateRange = { start: string; end: string };
+
+// `YYYY-MM-DD` strings compare in calendar order.
+function outsideSemester(date: string, range: DateRange | null) {
+  return Boolean(range && date && (date < range.start || date > range.end));
+}
+
 type SortKey =
   | "name"
   | "member"
@@ -153,6 +160,7 @@ export function ReimbursementManager({
   currentUserId,
   currentUserName,
   isTreasurer,
+  semesterDates,
   ocrEnabled,
 }: {
   semesterId: string;
@@ -163,6 +171,7 @@ export function ReimbursementManager({
   currentUserId: string;
   currentUserName: string;
   isTreasurer: boolean;
+  semesterDates: DateRange | null;
   ocrEnabled: boolean;
 }) {
   const router = useRouter();
@@ -401,6 +410,13 @@ export function ReimbursementManager({
       toast.error("Select a budget category for this reimbursement.");
       return;
     }
+    const date = fd.get("date") as string;
+    if (
+      outsideSemester(date, semesterDates) &&
+      !confirm(`${formatDate(date)} is outside this semester. Submit with this date anyway?`)
+    ) {
+      return;
+    }
     try {
       await createReimbursement(fd);
       toast.success("Reimbursement submitted");
@@ -505,6 +521,7 @@ export function ReimbursementManager({
                 categories={categories}
                 events={events}
                 currentUserName={currentUserName}
+                semesterDates={semesterDates}
                 ocrEnabled={ocrEnabled}
               />
             </DialogContent>
@@ -997,6 +1014,7 @@ export function ReimbursementManager({
               categories={categories}
               events={events}
               defaults={editing}
+              semesterDates={semesterDates}
               isTreasurer={isTreasurer}
             />
           )}
@@ -1013,12 +1031,14 @@ function CreateReimbursementForm({
   categories,
   events,
   currentUserName,
+  semesterDates,
   ocrEnabled,
 }: {
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   categories: Category[];
   events: EventOption[];
   currentUserName: string;
+  semesterDates: DateRange | null;
   ocrEnabled: boolean;
 }) {
   const [name, setName] = useState("");
@@ -1071,6 +1091,9 @@ function CreateReimbursementForm({
       }
       if (parsed.amount != null) setAmount(String(parsed.amount));
       if (parsed.date) setDate(parsed.date);
+      // No readable date: blank the untouched default so it has to be entered,
+      // instead of quietly filing the purchase under today.
+      else setDate((prev) => (prev === todayInput() ? "" : prev));
       const desc = parsed.description || parsed.vendor;
       if (desc) setName((prev) => prev.trim() || desc);
       setParsedData(JSON.stringify(parsed));
@@ -1222,6 +1245,12 @@ function CreateReimbursementForm({
           />
         </div>
       </div>
+      {scan === "done" && !date && (
+        <p className="text-xs text-warning-fg">
+          Couldn&apos;t read the date on the receipt. Enter the day you bought this.
+        </p>
+      )}
+      <DateWarning date={date} range={semesterDates} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Category <span className="text-destructive">*</span></Label>
@@ -1270,19 +1299,34 @@ function CreateReimbursementForm({
   );
 }
 
+/** Not a block: buying something before the semester starts is legitimate. */
+function DateWarning({ date, range }: { date: string; range: DateRange | null }) {
+  if (!range || !outsideSemester(date, range)) return null;
+  return (
+    <p role="alert" className="rounded-lg bg-warning-muted px-3 py-2 text-xs text-warning-fg">
+      {formatDate(date)} is outside this semester ({formatDate(range.start)} –{" "}
+      {formatDate(range.end)}). Check the year. It would count toward the budget
+      but not show in any week.
+    </p>
+  );
+}
+
 function EditReimbursementForm({
   onSubmit,
   categories,
   events,
   defaults,
+  semesterDates,
   isTreasurer,
 }: {
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   categories: Category[];
   events: EventOption[];
   defaults: Reimbursement;
+  semesterDates: DateRange | null;
   isTreasurer: boolean;
 }) {
+  const [date, setDate] = useState(toDateInput(defaults.date));
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
@@ -1304,10 +1348,12 @@ function EditReimbursementForm({
             name="date"
             type="date"
             required
-            defaultValue={toDateInput(defaults.date)}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
           />
         </div>
       </div>
+      <DateWarning date={date} range={semesterDates} />
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Category <span className="text-destructive">*</span></Label>

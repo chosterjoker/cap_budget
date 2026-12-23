@@ -57,3 +57,16 @@ export function findWeekForDate(
   const match = weeks.find((w) => previousSunday(w.startDate).getTime() === target);
   return match?.id ?? null;
 }
+
+/**
+ * First and last calendar day the semester's weeks cover, as `YYYY-MM-DD`.
+ * Anything dated outside this has no week column in the budget grid.
+ */
+export function weeksDateRange(weeks: { startDate: Date }[]) {
+  if (!weeks.length) return null;
+  const starts = weeks.map((w) => previousSunday(w.startDate).getTime());
+  return {
+    start: new Date(Math.min(...starts)).toISOString().slice(0, 10),
+    end: new Date(Math.max(...starts) + 6 * DAY_MS).toISOString().slice(0, 10),
+  };
+}

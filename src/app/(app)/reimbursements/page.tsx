@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { getActiveSemester } from "@/lib/semester";
 import { prisma } from "@/lib/prisma";
 import { ReimbursementManager } from "@/components/reimbursements/reimbursement-manager";
+import { weeksDateRange } from "@/lib/weeks";
 import { isOcrEnabled } from "@/lib/ocr";
 import { PageHeader } from "@/components/common/page-header";
 import { EmptyState } from "@/components/common/empty-state";
@@ -79,6 +80,7 @@ export default async function ReimbursementsPage() {
         currentUserId={session.user.id}
         currentUserName={session.user.name ?? session.user.email}
         isTreasurer={session.user.role === "TREASURER"}
+        semesterDates={weeksDateRange(semester.weeks)}
         ocrEnabled={isOcrEnabled()}
       />
     </div>
