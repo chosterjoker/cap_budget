@@ -263,7 +263,7 @@ function everyoneSections(ocrEnabled: boolean): Section[] {
         <>
           <Terms
             items={[
-              ["Calendar", "Every event by week, with what each one has cost."],
+              ["Calendar", "Every event by month or as a list, with what each one has cost. Click an event to see its cost against the category budgets."],
               ["Checks", "Every payment the club has made, and whether it cleared."],
               ["Deposits", "Money taken to the bank."],
               ["Venmo", "Money collected on Venmo, and payments made from it."],

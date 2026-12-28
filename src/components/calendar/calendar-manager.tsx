@@ -25,28 +25,25 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { eventTypeColor } from "@/lib/event-colors";
 import { cn } from "@/lib/utils";
-
-type CalendarEvent = {
-  id: string;
-  name: string;
-  date: Date;
-  time: string | null;
-  eventType: string | null;
-  audience: string | null;
-  isInformational: boolean;
-  weekNumber: number | null;
-  weekLabel: string | null;
-  total: number;
-  byCategory: { name: string; amount: number }[];
-};
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EventDetails } from "./event-details";
+import { MonthView } from "./month-view";
+import type { CalendarEvent } from "./types";
 
 export function CalendarManager({
   semesterId,
   events,
+  weeks,
+  categoryBudgets,
+  serverToday,
   isTreasurer,
 }: {
   semesterId: string;
   events: CalendarEvent[];
+  weeks: { weekNumber: number; startDate: Date }[];
+  /** Semester allocation by category name. */
+  categoryBudgets: Record<string, number>;
+  serverToday: string;
   isTreasurer: boolean;
 }) {
   const router = useRouter();
@@ -54,6 +51,7 @@ export function CalendarManager({
   const [importOpen, setImportOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [viewing, setViewing] = useState<CalendarEvent | null>(null);
 
   const filtered = useMemo(
     () => events.filter((e) => showInfo || !e.isInformational),
@@ -146,8 +144,20 @@ export function CalendarManager({
     }
   }
 
+  async function handleDelete(event: CalendarEvent) {
+    if (!confirm(`Delete "${event.name}"?`)) return;
+    try {
+      await deleteEvent(event.id);
+      toast.success("Event deleted");
+      setViewing(null);
+      router.refresh();
+    } catch {
+      toast.error("Failed to delete event");
+    }
+  }
+
   return (
-    <div className="space-y-6">
+    <Tabs defaultValue="month" className="gap-6">
       <StatRow cols={3}>
         <StatTile
           label="Events"
@@ -171,6 +181,14 @@ export function CalendarManager({
       </StatRow>
 
       <div className="flex flex-wrap items-center gap-3">
+        <TabsList>
+          <TabsTrigger value="month" className="px-3">
+            Month
+          </TabsTrigger>
+          <TabsTrigger value="list" className="px-3">
+            List
+          </TabsTrigger>
+        </TabsList>
         <div className="flex items-center gap-2">
           <Checkbox
             id="show-info"
@@ -225,7 +243,16 @@ export function CalendarManager({
         )}
       </div>
 
-      <div className="space-y-6">
+      <TabsContent value="month">
+        <MonthView
+          events={filtered}
+          weeks={weeks}
+          serverToday={serverToday}
+          onSelect={setViewing}
+        />
+      </TabsContent>
+
+      <TabsContent value="list" className="space-y-6">
         {byWeek.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No events yet. Import the CSV or add one manually.
@@ -314,12 +341,7 @@ export function CalendarManager({
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={async () => {
-                            if (confirm(`Delete "${e.name}"?`)) {
-                              await deleteEvent(e.id);
-                              router.refresh();
-                            }
-                          }}
+                          onClick={() => handleDelete(e)}
                         >
                           Delete
                         </Button>
@@ -332,7 +354,7 @@ export function CalendarManager({
             </div>
           </div>
         ))}
-      </div>
+      </TabsContent>
 
       {(() => {
         const uniqueTypes = Array.from(
@@ -365,6 +387,42 @@ export function CalendarManager({
         );
       })()}
 
+      <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          {viewing && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="pr-8 leading-snug">
+                  {viewing.name}
+                </DialogTitle>
+              </DialogHeader>
+              <EventDetails event={viewing} categoryBudgets={categoryBudgets} />
+              {isTreasurer && (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(viewing)}
+                  >
+                    Delete
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEditing(viewing);
+                      setViewing(null);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>
           <DialogHeader>
@@ -385,7 +443,7 @@ export function CalendarManager({
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </Tabs>
   );
 }
 
